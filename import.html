@@ -1,0 +1,867 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+
+    <title>Historical Data Import</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <style>
+        .import-container {
+            max-width: 900px;
+            margin: 30px auto;
+            padding: 15px;
+        }
+
+        .import-header {
+            background: #075e54;
+            color: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .import-header p {
+            margin-top: 10px;
+        }
+
+        .import-section {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .import-section h3 {
+            margin-bottom: 15px;
+        }
+
+        .import-section p {
+            line-height: 1.7;
+            margin-bottom: 12px;
+        }
+
+        .import-section input {
+            width: 100%;
+            margin: 15px 0;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+        }
+
+        #preview {
+            margin-top: 20px;
+            overflow-x: auto;
+        }
+
+        #status {
+            padding: 15px;
+            background: #f1f5f9;
+            border-radius: 8px;
+            white-space: pre-wrap;
+            line-height: 1.8;
+            margin-top: 15px;
+            overflow-wrap: anywhere;
+        }
+
+        .warning {
+            background: #fff7ed;
+            color: #9a3412;
+            padding: 15px;
+            border-radius: 8px;
+            line-height: 1.7;
+            margin-bottom: 20px;
+        }
+
+        .progress-track {
+            height: 12px;
+            background: #e2e8f0;
+            border-radius: 20px;
+            overflow: hidden;
+            margin-top: 15px;
+        }
+
+        #progressBar {
+            height: 100%;
+            width: 0;
+            background: #16a34a;
+            transition: width .3s;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="import-container">
+
+    <div class="import-header">
+        <h2>GCC KUTTYALAM KOOTAYMA</h2>
+        <p>Historical Accounts Import</p>
+    </div>
+
+    <div class="button-group"
+         style="margin-bottom:20px">
+
+        <button onclick="location.href='index.html'">
+            ← Back to Dashboard
+        </button>
+
+    </div>
+
+    <div id="authStatus" class="import-section">
+        Checking administrator access...
+    </div>
+
+    <div id="importArea" class="hidden">
+
+        <div class="warning">
+            Historical accounts must be imported
+            before entering new transactions.
+            Do not upload financial data to the
+            public GitHub repository.
+        </div>
+
+        <div class="import-section">
+
+            <h3>Upload Historical Accounts</h3>
+
+            <p>
+                Select the prepared JSON data file.
+                The system will validate members,
+                contributions, pending balances and
+                Mahallu payments before importing.
+            </p>
+
+            <input type="file"
+                   id="dataFile"
+                   accept=".json,application/json">
+
+            <div class="button-group">
+
+                <button id="validateBtn">
+                    Validate Data
+                </button>
+
+                <button id="importBtn" disabled>
+                    Import to Firebase
+                </button>
+
+            </div>
+
+            <div id="preview"></div>
+
+            <div class="progress-track">
+                <div id="progressBar"></div>
+            </div>
+
+            <div id="status">
+                Waiting for historical data file.
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script type="module">
+
+import { auth, db } from "./firebase-config.js";
+
+import {
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+import {
+    collection,
+    doc,
+    getDoc,
+    getDocs,
+    writeBatch,
+    serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+
+let adminApproved = false;
+let validatedData = null;
+let importing = false;
+
+const expected = {
+    members: 47,
+    collection: 640010,
+    pending: 148200,
+    pendingMembers: 31,
+    mahalluPayments: 15,
+    paid: 615590,
+    cash: 24420
+};
+
+const money = amount =>
+    "₹" + Number(amount).toLocaleString("en-IN");
+
+function setStatus(message) {
+    $("status").textContent = message;
+}
+
+function assert(condition, message) {
+    if (!condition) {
+        throw new Error(message);
+    }
+}
+
+function validId(id) {
+    return typeof id === "string" &&
+        /^[A-Za-z0-9_-]{1,100}$/.test(id);
+}
+
+function validAmount(amount) {
+    return typeof amount === "number" &&
+        Number.isFinite(amount) &&
+        amount >= 0 &&
+        Math.abs(amount * 100 -
+            Math.round(amount * 100)) < 0.00001;
+}
+
+function sum(items) {
+    return items.reduce(
+        (total, item) =>
+            total + Math.round(item.amount * 100),
+        0
+    ) / 100;
+}
+
+function validYear(year) {
+    return Number.isInteger(year) &&
+        year >= 2017 &&
+        year <= 2026;
+}
+
+function validDate(value) {
+
+    if (typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+    }
+
+    const date = new Date(value + "T00:00:00Z");
+
+    return !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value;
+}
+
+// ADMIN VERIFICATION
+
+onAuthStateChanged(auth, async user => {
+
+    adminApproved = false;
+
+    $("importArea").classList.add("hidden");
+
+    if (!user) {
+
+        $("authStatus").textContent =
+            "Please sign in as administrator.";
+
+        return;
+    }
+
+    try {
+
+        const adminDoc = await getDoc(
+            doc(db, "admins", user.uid)
+        );
+
+        if (!adminDoc.exists()) {
+
+            $("authStatus").textContent =
+                "Access denied. Administrator only.";
+
+            return;
+        }
+
+        adminApproved = true;
+
+        $("authStatus").textContent =
+            "Administrator access verified.";
+
+        $("importArea").classList.remove("hidden");
+
+    } catch (error) {
+
+        $("authStatus").textContent =
+            error.message;
+
+    }
+
+});
+
+// RESET VALIDATION WHEN FILE CHANGES
+
+$("dataFile").addEventListener("change", () => {
+
+    validatedData = null;
+
+    $("importBtn").disabled = true;
+
+    $("preview").innerHTML = "";
+
+    $("progressBar").style.width = "0%";
+
+    setStatus("Click Validate Data.");
+
+});
+
+// DATA VALIDATION
+
+function validateData(data) {
+
+    const collections = [
+        "members",
+        "contributions",
+        "pending",
+        "mahalluPayments"
+    ];
+
+    collections.forEach(name => {
+
+        assert(
+            Array.isArray(data[name]),
+            "Missing data section: " + name
+        );
+
+        const ids = new Set();
+
+        data[name].forEach(item => {
+
+            assert(
+                item && validId(item.id),
+                "Invalid ID in " + name
+            );
+
+            assert(
+                !ids.has(item.id),
+                "Duplicate ID in " + name +
+                ": " + item.id
+            );
+
+            ids.add(item.id);
+
+        });
+
+    });
+
+    const memberIds = new Set(
+        data.members.map(m => m.id)
+    );
+
+    data.members.forEach(member => {
+
+        assert(
+            typeof member.name === "string" &&
+            member.name.trim(),
+            "Member name missing."
+        );
+
+        assert(
+            ["Active", "Exit", "Closed"]
+                .includes(member.status),
+            "Invalid member status: " + member.name
+        );
+
+        assert(
+            validAmount(member.monthlyRate),
+            "Invalid member contribution rate."
+        );
+
+    });
+
+    data.contributions.forEach(entry => {
+
+        assert(
+            memberIds.has(entry.memberId),
+            "Contribution has unknown member."
+        );
+
+        assert(
+            validYear(entry.year),
+            "Invalid contribution year."
+        );
+
+        assert(
+            Number.isInteger(entry.month) &&
+            entry.month >= 1 &&
+            entry.month <= 12,
+            "Invalid contribution month."
+        );
+
+        assert(
+            entry.year !== 2017 || entry.month >= 7,
+            "Contribution before July 2017."
+        );
+
+        assert(
+            validAmount(entry.amount),
+            "Invalid contribution amount."
+        );
+
+        assert(
+            !entry.pendingReduction,
+            "Historical entries cannot reduce pending again."
+        );
+
+    });
+
+    data.pending.forEach(entry => {
+
+        assert(
+            memberIds.has(entry.memberId),
+            "Pending has unknown member."
+        );
+
+        assert(
+            validYear(entry.year),
+            "Invalid pending year."
+        );
+
+        assert(
+            validAmount(entry.amount),
+            "Invalid pending amount."
+        );
+
+        assert(
+            entry.id ===
+            `${entry.memberId}_${entry.year}`,
+            "Incorrect pending document ID."
+        );
+
+    });
+
+    data.mahalluPayments.forEach(entry => {
+
+        assert(
+            validDate(entry.date),
+            "Invalid Mahallu payment date."
+        );
+
+        assert(
+            entry.date >= "2017-07-01" &&
+            entry.date <= "2026-12-31",
+            "Mahallu payment outside historical period."
+        );
+
+        assert(
+            validAmount(entry.amount) &&
+            entry.amount > 0,
+            "Invalid Mahallu payment amount."
+        );
+
+    });
+
+    const collectionTotal = sum(data.contributions);
+    const paidTotal = sum(data.mahalluPayments);
+
+    const totals = {
+
+        members: data.members.length,
+
+        collection: collectionTotal,
+
+        pending: sum(data.pending),
+
+        pendingMembers: new Set(
+            data.pending
+                .filter(p => p.amount > 0)
+                .map(p => p.memberId)
+        ).size,
+
+        mahalluPayments:
+            data.mahalluPayments.length,
+
+        paid: paidTotal,
+
+        cash: Math.round(
+            (collectionTotal - paidTotal) * 100
+        ) / 100
+
+    };
+
+    return totals;
+}
+
+// VALIDATE BUTTON
+
+$("validateBtn").addEventListener("click", async () => {
+
+    validatedData = null;
+
+    $("importBtn").disabled = true;
+
+    try {
+
+        assert(adminApproved, "Admin access required.");
+
+        const file = $("dataFile").files[0];
+
+        assert(file, "Select the JSON file first.");
+
+        const data = JSON.parse(await file.text());
+
+        const totals = validateData(data);
+
+        const labels = {
+
+            members: "Total Members",
+            collection: "Total Collection",
+            pending: "Total Pending",
+            pendingMembers: "Pending Members",
+            mahalluPayments: "Mahallu Payment Entries",
+            paid: "Total Paid to Mahallu",
+            cash: "Cash Balance"
+
+        };
+
+        const countFields = [
+            "members",
+            "pendingMembers",
+            "mahalluPayments"
+        ];
+
+        let allMatched = true;
+
+        let html = `
+            <table>
+                <thead>
+                    <tr>
+                        <th>Particulars</th>
+                        <th>Expected</th>
+                        <th>Actual</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        Object.keys(expected).forEach(key => {
+
+            const matched =
+                expected[key] === totals[key];
+
+            if (!matched) {
+                allMatched = false;
+            }
+
+            const format = countFields.includes(key)
+                ? value => value
+                : money;
+
+            html += `
+                <tr>
+                    <td>${labels[key]}</td>
+                    <td>${format(expected[key])}</td>
+                    <td>${format(totals[key])}</td>
+                    <td style="color:
+                        ${matched ? "green" : "red"}">
+                        ${matched ? "Matched" : "Mismatch"}
+                    </td>
+                </tr>
+            `;
+
+        });
+
+        html += "</tbody></table>";
+
+        $("preview").innerHTML = html;
+
+        if (!allMatched) {
+
+            setStatus(
+                "Validation failed. Financial totals " +
+                "do not match. Import blocked."
+            );
+
+            return;
+        }
+
+        validatedData = data;
+
+        $("importBtn").disabled = false;
+
+        setStatus(
+            "All summary totals matched.\n" +
+            "Members: " + data.members.length + "\n" +
+            "Contribution entries: " +
+            data.contributions.length + "\n" +
+            "Pending entries: " +
+            data.pending.length + "\n" +
+            "Mahallu payments: " +
+            data.mahalluPayments.length + "\n\n" +
+            "Ready for import."
+        );
+
+    } catch (error) {
+
+        setStatus(
+            "Validation error: " + error.message
+        );
+
+    }
+
+});
+
+// IMPORT TO FIRESTORE
+
+$("importBtn").addEventListener("click", async () => {
+
+    if (importing) return;
+
+    if (!adminApproved || !validatedData) {
+        return;
+    }
+
+    if (!confirm(
+        "Import all validated historical accounts?"
+    )) {
+        return;
+    }
+
+    importing = true;
+
+    $("importBtn").disabled = true;
+    $("validateBtn").disabled = true;
+    $("dataFile").disabled = true;
+
+    try {
+
+        const markerRef = doc(
+            db, "settings", "historicalImport"
+        );
+
+        const marker = await getDoc(markerRef);
+
+        assert(
+            !marker.exists(),
+            "Historical import already started or " +
+            "completed. Duplicate import blocked."
+        );
+
+        const names = [
+            "members",
+            "contributions",
+            "pending",
+            "mahalluPayments"
+        ];
+
+        // CHECK EXISTING DATA
+
+        for (const name of names) {
+
+            const existing = await getDocs(
+                collection(db, name)
+            );
+
+            assert(
+                existing.empty,
+                "Existing data found in " + name +
+                ". Import blocked to protect records."
+            );
+
+        }
+
+        const operations = [];
+
+        names.forEach(name => {
+
+            validatedData[name].forEach(item => {
+
+                const { id, ...fields } = item;
+
+                operations.push({
+
+                    ref: doc(db, name, id),
+
+                    data: fields
+
+                });
+
+            });
+
+        });
+
+        const startBatch = writeBatch(db);
+
+        startBatch.set(markerRef, {
+
+            status: "in_progress",
+
+            startedAt: serverTimestamp(),
+
+            totalRecords: operations.length
+
+        });
+
+        await startBatch.commit();
+
+        // FIRESTORE BATCH IMPORT
+
+        const batchSize = 400;
+
+        let completed = 0;
+
+        for (
+            let i = 0;
+            i < operations.length;
+            i += batchSize
+        ) {
+
+            const batch = writeBatch(db);
+
+            const group = operations.slice(
+                i, i + batchSize
+            );
+
+            group.forEach(operation => {
+
+                batch.set(
+                    operation.ref,
+                    operation.data
+                );
+
+            });
+
+            await batch.commit();
+
+            completed += group.length;
+
+            const percentage = Math.round(
+                completed /
+                operations.length * 100
+            );
+
+            $("progressBar").style.width =
+                percentage + "%";
+
+            setStatus(
+                "Importing records...\n" +
+                completed + " / " +
+                operations.length +
+                "\nProgress: " +
+                percentage + "%"
+            );
+
+        }
+
+        // VERIFY SAVED RECORDS
+
+        const savedData = {};
+
+        for (const name of names) {
+
+            const snapshot = await getDocs(
+                collection(db, name)
+            );
+
+            savedData[name] = snapshot.docs.map(
+                item => ({
+                    ...item.data(),
+                    id: item.id
+                })
+            );
+
+            assert(
+                savedData[name].length ===
+                validatedData[name].length,
+                "Saved record count mismatch: " + name
+            );
+
+        }
+
+        const savedTotals = validateData(savedData);
+
+        Object.keys(expected).forEach(key => {
+
+            assert(
+                savedTotals[key] === expected[key],
+                "Post-import verification failed: " +
+                key
+            );
+
+        });
+
+        const finalBatch = writeBatch(db);
+
+        finalBatch.set(
+            doc(db, "settings", "general"),
+            {
+                monthlyRate: 200,
+                startYear: 2017,
+                cashHolder: "Ahmed Bathisha"
+            },
+            { merge: true }
+        );
+
+        finalBatch.set(markerRef, {
+
+            status: "completed",
+
+            completedAt: serverTimestamp(),
+
+            totalRecords: completed,
+
+            verifiedTotals: savedTotals
+
+        }, { merge: true });
+
+        await finalBatch.commit();
+
+        $("progressBar").style.width = "100%";
+
+        setStatus(
+            "IMPORT COMPLETED SUCCESSFULLY!\n\n" +
+            "All summary totals verified.\n" +
+            "Total Collection: ₹6,40,010\n" +
+            "Paid to Mahallu: ₹6,15,590\n" +
+            "Cash Balance: ₹24,420\n" +
+            "Total Pending: ₹1,48,200\n\n" +
+            "Return to Dashboard."
+        );
+
+        validatedData = null;
+
+    } catch (error) {
+
+        console.error(error);
+
+        setStatus(
+            "Import stopped: " + error.message +
+            "\n\nDo not delete records or retry " +
+            "until the database has been checked. " +
+            "Some batches may already be saved."
+        );
+
+    } finally {
+
+        importing = false;
+
+        $("validateBtn").disabled = false;
+        $("dataFile").disabled = false;
+
+        $("importBtn").disabled = true;
+
+    }
+
+});
+
+</script>
+
+</body>
+</html>
