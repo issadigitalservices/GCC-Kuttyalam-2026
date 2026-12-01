@@ -1,0 +1,403 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>GCC Kuttyalam Kootayma</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- LOGIN PAGE -->
+<section id="loginPage" class="login-page">
+    <div class="login-card">
+        <div class="logo">GCC</div>
+        <h1>GCC KUTTYALAM</h1>
+        <h2>KOOTAYMA</h2>
+        <p>Accounts Management System</p>
+
+        <form id="loginForm">
+            <label>Email Address</label>
+            <input type="email" id="email"
+                   placeholder="Enter email" required>
+
+            <label>Password</label>
+            <input type="password" id="password"
+                   placeholder="Enter password" required>
+
+            <button type="submit" id="loginBtn">
+                Sign In
+            </button>
+
+            <p id="loginMessage" role="alert"></p>
+        </form>
+
+        <div class="login-footer">
+            Established July 2017
+        </div>
+    </div>
+</section>
+
+<!-- MAIN WEBSITE -->
+<div id="app" class="app hidden">
+
+    <aside id="sidebar" class="sidebar">
+
+        <div class="brand">
+            <div class="logo">GCC</div>
+            <h3>KUTTYALAM</h3>
+            <p>KOOTAYMA</p>
+        </div>
+
+        <nav>
+            <button class="nav-btn active" data-page="dashboard">
+                Dashboard
+            </button>
+
+            <button class="nav-btn" data-page="members">
+                Members
+            </button>
+
+            <button class="nav-btn" data-page="accounts">
+                Monthly Accounts
+            </button>
+
+            <button class="nav-btn" data-page="pending">
+                Pending List
+            </button>
+
+            <button class="nav-btn" data-page="payments">
+                Mahallu Payments
+            </button>
+
+            <button class="nav-btn" data-page="reports">
+                Reports
+            </button>
+
+            <button class="nav-btn admin-only hidden"
+                    data-page="admin">
+                Administration
+            </button>
+        </nav>
+
+        <button id="logoutBtn" class="logout-btn">
+            Sign Out
+        </button>
+
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <button id="menuBtn" aria-label="Toggle menu">
+                ☰
+            </button>
+
+            <div>
+                <h2 id="pageTitle">Dashboard</h2>
+                <small>GCC Kuttyalam Kootayma</small>
+            </div>
+
+            <span id="userRole" class="role-badge"></span>
+        </header>
+
+        <!-- DASHBOARD -->
+        <section id="dashboard" class="page active">
+
+            <div class="welcome-banner">
+                <h2>Financial Overview</h2>
+                <p>Accounts Management | Since July 2017</p>
+            </div>
+
+            <div class="stats-grid">
+
+                <div class="stat-card green">
+                    <span>Total Collection</span>
+                    <h2 id="totalCollection">₹0</h2>
+                </div>
+
+                <div class="stat-card blue">
+                    <span>Paid to Mahallu</span>
+                    <h2 id="totalPaid">₹0</h2>
+                </div>
+
+                <div class="stat-card teal">
+                    <span>Cash in Hand</span>
+                    <h2 id="cashBalance">₹0</h2>
+                </div>
+
+                <div class="stat-card red">
+                    <span>Total Pending</span>
+                    <h2 id="totalPending">₹0</h2>
+                </div>
+
+                <div class="stat-card blue">
+                    <span>Total Members</span>
+                    <h2 id="totalMembers">0</h2>
+                </div>
+
+                <div class="stat-card orange">
+                    <span>Pending Members</span>
+                    <h2 id="pendingMembers">0</h2>
+                </div>
+
+            </div>
+
+            <div class="panel">
+                <h3>Year-wise Financial Summary</h3>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Year</th>
+                                <th>Collection</th>
+                                <th>Pending</th>
+                                <th>Paid to Mahallu</th>
+                            </tr>
+                        </thead>
+                        <tbody id="yearSummaryBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- MEMBERS -->
+        <section id="members" class="page">
+
+            <div class="panel">
+                <div class="toolbar">
+                    <h3>Member Directory</h3>
+
+                    <button id="addMemberBtn"
+                            class="admin-only hidden">
+                        + Add Member
+                    </button>
+                </div>
+
+                <div class="filters">
+                    <input id="memberSearch"
+                           placeholder="Search member...">
+
+                    <select id="memberStatus">
+                        <option value="">All Status</option>
+                        <option value="Active">Active</option>
+                        <option value="Exit">EXIT / INDIA</option>
+                        <option value="Closed">Closed</option>
+                    </select>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>S.No</th>
+                                <th>Member Name</th>
+                                <th>Status</th>
+                                <th>Total Paid</th>
+                                <th>Pending</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="membersBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- MONTHLY ACCOUNTS -->
+        <section id="accounts" class="page">
+
+            <div class="panel">
+                <div class="toolbar">
+                    <h3>Monthly Accounts</h3>
+
+                    <button id="addContributionBtn"
+                            class="admin-only hidden">
+                        + Payment Entry
+                    </button>
+                </div>
+
+                <div class="filters">
+                    <select id="accountsYear"></select>
+                    <input id="accountsSearch"
+                           placeholder="Search member...">
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Member Name</th>
+                                <th>Jan</th>
+                                <th>Feb</th>
+                                <th>Mar</th>
+                                <th>Apr</th>
+                                <th>May</th>
+                                <th>Jun</th>
+                                <th>Jul</th>
+                                <th>Aug</th>
+                                <th>Sep</th>
+                                <th>Oct</th>
+                                <th>Nov</th>
+                                <th>Dec</th>
+                                <th>Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="accountsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- PENDING LIST -->
+        <section id="pending" class="page">
+
+            <div class="panel">
+                <div class="toolbar">
+                    <h3>Outstanding Contributions</h3>
+
+                    <button id="exportPendingBtn">
+                        Export
+                    </button>
+                </div>
+
+                <div class="filters">
+                    <input id="pendingSearch"
+                           placeholder="Search member...">
+                    <select id="pendingYear"></select>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>S.No</th>
+                                <th>Member Name</th>
+                                <th>Year</th>
+                                <th>Pending Amount</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pendingBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- MAHALLU PAYMENTS -->
+        <section id="payments" class="page">
+
+            <div class="panel">
+                <div class="toolbar">
+                    <h3>Mahallu Payment History</h3>
+
+                    <button id="addMahalluPaymentBtn"
+                            class="admin-only hidden">
+                        + Add Payment
+                    </button>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>S.No</th>
+                                <th>Date</th>
+                                <th>Amount</th>
+                                <th>Remarks</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="paymentsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- REPORTS -->
+        <section id="reports" class="page">
+
+            <div class="panel">
+                <h3>Financial Reports</h3>
+
+                <div class="filters">
+                    <select id="reportYear"></select>
+
+                    <button id="generateReportBtn">
+                        Generate Report
+                    </button>
+
+                    <button id="printReportBtn">
+                        Print / PDF
+                    </button>
+
+                    <button id="exportReportBtn">
+                        Export
+                    </button>
+                </div>
+
+                <div id="reportContent"></div>
+            </div>
+
+        </section>
+
+        <!-- ADMINISTRATION -->
+        <section id="admin" class="page">
+
+            <div class="panel">
+                <h3>Administration</h3>
+                <p>Manage accounts and member access.</p>
+
+                <div class="admin-actions">
+                    <button id="manageAccessBtn">
+                        Manage Member Access
+                    </button>
+
+                    <button id="settingsBtn">
+                        Contribution Settings
+                    </button>
+
+                    <button id="importDataBtn">
+                        Import Historical Data
+                    </button>
+                </div>
+
+                <div id="adminContent"></div>
+            </div>
+
+        </section>
+
+        <footer>
+            GCC Kuttyalam Kootayma |
+            Accounts Management System
+        </footer>
+
+    </main>
+</div>
+
+<!-- MODAL -->
+<div id="modal" class="modal hidden">
+    <div class="modal-card">
+        <div class="toolbar">
+            <h3 id="modalTitle"></h3>
+            <button id="closeModal" aria-label="Close">×</button>
+        </div>
+        <div id="modalContent"></div>
+    </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script type="module" src="app.js"></script>
+
+</body>
+</html>
