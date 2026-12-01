@@ -111,11 +111,17 @@ $("loginForm").addEventListener("submit", async e => {
 
     try {
 
-        await signInWithEmailAndPassword(
-            auth,
-            $("email").value.trim(),
-            $("password").value
-        );
+        let loginEmail = $("email").value.trim();
+
+if (loginEmail.toLowerCase() === "gccktlm") {
+    loginEmail = "gccktlm@example.com";
+}
+
+await signInWithEmailAndPassword(
+    auth,
+    loginEmail,
+    $("password").value
+);
 
     } catch (error) {
 
