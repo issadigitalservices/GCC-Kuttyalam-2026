@@ -1,7 +1,13 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
+    <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#075e54">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
@@ -21,8 +27,8 @@
 
         <form id="loginForm">
             <label>Username / Email</label>
-<input type="text" id="email"
-       placeholder="Enter username or email" required>
+            <input type="text" id="email"
+                   placeholder="Enter username or email" required>
 
             <label>Password</label>
             <input type="password" id="password"
@@ -181,7 +187,7 @@
 
                 <div class="filters">
                     <input id="memberSearch"
-                           placeholder="Search member...">
+                           placeholder="Search member or ID (e.g. 101)...">
 
                     <select id="memberStatus">
                         <option value="">All Status</option>
@@ -195,11 +201,11 @@
                     <table>
                         <thead>
                             <tr>
-                                <th>S.No</th>
+                                <th>Member ID</th>
                                 <th>Member Name</th>
                                 <th>Status</th>
                                 <th>Total Paid</th>
-                                <th>Pending</th>
+                                <th>Pending (≤2026)</th>
                                 <th>Action</th>
                             </tr>
                         </thead>
@@ -226,7 +232,7 @@
                 <div class="filters">
                     <select id="accountsYear"></select>
                     <input id="accountsSearch"
-                           placeholder="Search member...">
+                           placeholder="Search member or ID...">
                 </div>
 
                 <div class="table-wrap">
@@ -270,7 +276,7 @@
 
                 <div class="filters">
                     <input id="pendingSearch"
-                           placeholder="Search member...">
+                           placeholder="Search member or ID...">
                     <select id="pendingYear"></select>
                 </div>
 
@@ -278,7 +284,7 @@
                     <table>
                         <thead>
                             <tr>
-                                <th>S.No</th>
+                                <th>ID</th>
                                 <th>Member Name</th>
                                 <th>Year</th>
                                 <th>Pending Amount</th>
@@ -366,6 +372,10 @@
                         Contribution Settings
                     </button>
 
+                    <button id="syncIdsBtn">
+                        Sync Member IDs (101+)
+                    </button>
+
                     <button id="importDataBtn">
                         Import Historical Data
                     </button>
@@ -398,6 +408,17 @@
 <div id="toast" class="toast hidden" role="status"></div>
 
 <script type="module" src="app.js"></script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(err => {
+        console.warn("SW registration failed:", err);
+      });
+    });
+  }
+</script>
+
 
 </body>
 </html>
