@@ -268,6 +268,8 @@ onAuthStateChanged(auth, async user => {
                 element.classList.toggle("hidden", !isAdmin);
             });
 
+        ensureRefreshButton();
+
         $("loginPage").classList.add("hidden");
         $("app").classList.remove("hidden");
 
@@ -292,6 +294,7 @@ onAuthStateChanged(auth, async user => {
             renderAll();
             $("userRole").textContent = isAdmin ? "Administrator (Cached)" : "Member (Cached)";
             document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hidden", !isAdmin));
+            ensureRefreshButton();
             $("loginPage").classList.add("hidden");
             $("app").classList.remove("hidden");
             showPage("dashboard");
@@ -760,7 +763,7 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-function openMemberCardModal(memberId) {
+function openMemberCardModal(memberId, autoCaption = "") {
     const member = members.find(m => m.id === memberId);
     if (!member) return;
 
@@ -768,11 +771,28 @@ function openMemberCardModal(memberId) {
     const gccIdText = mid ? `#${mid}` : member.id;
     const stats = getMemberStats(member);
 
+    const shareCaption = autoCaption || (
+        `*GCC KUTTYALAM KOOTAYMA*\n` +
+        `GCC ID: ${gccIdText}\n` +
+        `Name: ${member.name}\n` +
+        `Total Paid: ${money(stats.totalPaid)}\n` +
+        `Pending (Till Dec 2026): ${money(stats.pendingTill2026)}\n` +
+        `Last Paid: ${stats.lastAmount} (${stats.lastDate})`
+    );
+
     openModal(`Membership Card - ${escapeHTML(member.name)}`, `
         <canvas id="cardCanvas" width="1100" height="660"
             style="width:100%;border-radius:14px;border:1px solid #cbd5e1;background:#043c35"></canvas>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
-            <button id="downloadCardBtn" type="button">Download Card PNG</button>
+            <button id="shareCardBtn" type="button" style="background:#16a34a">
+                Share Card to WhatsApp
+            </button>
+            <button id="downloadCardBtn" type="button">
+                Download Card PNG
+            </button>
+            <button id="copyCaptionBtn" type="button" style="background:#475569">
+                Copy Text
+            </button>
         </div>
     `);
 
@@ -946,12 +966,55 @@ function openMemberCardModal(memberId) {
     ctx.fillText(`Generated: ${today()}`, 1028, 598);
     ctx.textAlign = "left";
 
+    const safeName = String(member.name || "Member").trim().replace(/[^A-Za-z0-9_-]+/g, "_");
+    const filename = `GCC-Card-${mid || member.id}-${safeName}.png`;
+
     $("downloadCardBtn").addEventListener("click", () => {
-        const safeName = String(member.name || "Member").trim().replace(/[^A-Za-z0-9_-]+/g, "_");
         const link = document.createElement("a");
-        link.download = `GCC-Card-${mid || member.id}-${safeName}.png`;
+        link.download = filename;
         link.href = canvas.toDataURL("image/png");
         link.click();
+    });
+
+    $("copyCaptionBtn").addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(shareCaption);
+            toast("Card text copied!");
+        } catch {
+            toast("Unable to copy text.");
+        }
+    });
+
+    $("shareCardBtn").addEventListener("click", () => {
+        canvas.toBlob(async blob => {
+            if (!blob) return;
+            const file = new File([blob], filename, { type: "image/png" });
+
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({
+                        files: [file],
+                        title: `GCC Card - ${member.name}`,
+                        text: shareCaption
+                    });
+                    return;
+                } catch (err) {
+                    if (err?.name === "AbortError") return;
+                }
+            }
+
+            const link = document.createElement("a");
+            link.download = filename;
+            link.href = canvas.toDataURL("image/png");
+            link.click();
+
+            try {
+                await navigator.clipboard.writeText(shareCaption);
+                toast("Image downloaded & text copied. Paste in WhatsApp group.");
+            } catch {
+                toast("Image downloaded. Share it in your WhatsApp group.");
+            }
+        }, "image/png");
     });
 }
 
@@ -1183,6 +1246,7 @@ function contributionForm() {
         }
 
         await saved("Payment saved and pending updated.");
+        openMemberCardModal(memberId);
     });
 }
 
